@@ -822,6 +822,7 @@ name = "filereview-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "filereview-extract",
  "include_dir",
  "infer",
  "jwalk",

@@ -24,6 +24,7 @@ sha2 = "0.10"
 regex = "1"
 uuid = { version = "1", features = ["v4"] }
 trash = "5"
+filereview-extract = { path = "../filereview-extract" }
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -62,6 +62,11 @@ enum Cmd {
         token: String,
     },
     Stats,
+    Describe {
+        path: PathBuf,
+        #[arg(long)]
+        ai: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -203,6 +208,15 @@ fn main() -> Result<()> {
                 |r| r.get(0),
             )?;
             println!("files: {}  bytes: {}  hashed: {}", files, bytes, hashed);
+        }
+        Cmd::Describe { path, ai } => {
+            let depth = if ai {
+                describe::DescribeDepth::Ai { cap_bytes: 32 * 1024 }
+            } else {
+                describe::DescribeDepth::Peek
+            };
+            let v = describe::describe_file(&pool, &path, depth)?;
+            println!("{}", serde_json::to_string_pretty(&v)?);
         }
     }
     Ok(())

@@ -16,6 +16,7 @@ image = "0.25"
 kamadak-exif = "0.5"
 lofty = "0.21"
 mp4parse = "0.17"
+lopdf = "0.34"
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -5,6 +5,7 @@ use std::path::Path;
 pub mod audio;
 pub mod generic;
 pub mod images;
+pub mod pdf;
 pub mod text;
 pub mod video;
 
@@ -19,6 +20,7 @@ fn all_extractors() -> Vec<Box<dyn Extractor>> {
         Box::new(images::ImageExtractor),
         Box::new(audio::AudioExtractor),
         Box::new(video::VideoExtractor),
+        Box::new(pdf::PdfExtractor),
         Box::new(text::TextExtractor),
         Box::new(generic::GenericExtractor),
     ]

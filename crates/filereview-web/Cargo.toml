@@ -1,0 +1,17 @@
+[package]
+name = "filereview-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "filereview-web"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+filereview-core = { path = "../filereview-core" }
+filereview-extract = { path = "../filereview-extract" }

@@ -6,6 +6,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+type SimilarGroupKey = (String, Option<String>);
+type FileInfo = (PathBuf, i64, f64);
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SimilarGroup {
     pub normalized_stem: String,
@@ -44,7 +47,7 @@ pub fn find_similar_names(pool: &DbPool, root: Option<&Path>) -> FrResult<Vec<Si
     let mut stmt = conn.prepare(sql).map_err(|e| crate::error::FrError::Db(e.to_string()))?;
     let mut rows = stmt.query(rusqlite::params_from_iter(params))
         .map_err(|e| crate::error::FrError::Db(e.to_string()))?;
-    let mut buckets: BTreeMap<(String, Option<String>), Vec<(PathBuf, i64, f64)>> = BTreeMap::new();
+    let mut buckets: BTreeMap<SimilarGroupKey, Vec<FileInfo>> = BTreeMap::new();
     while let Some(r) = rows.next().map_err(|e| crate::error::FrError::Db(e.to_string()))? {
         let name: String = r.get(0).unwrap();
         let ext: Option<String> = r.get(1).unwrap();

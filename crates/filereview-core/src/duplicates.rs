@@ -4,6 +4,9 @@ use crate::hash::hash_candidates;
 use crate::model::{CopyVerdict, DuplicateGroup, Verdict};
 use std::path::{Path, PathBuf};
 
+type HashGroupKey = (String, i64);
+type FileCopyInfo = (PathBuf, f64, f64);
+
 pub fn find_duplicates(pool: &DbPool, min_size_bytes: i64) -> FrResult<Vec<DuplicateGroup>> {
     hash_candidates(pool, min_size_bytes, None)?;
     let conn = pool.0.get().map_err(|e| FrError::Db(e.to_string()))?;
@@ -21,7 +24,7 @@ pub fn find_duplicates(pool: &DbPool, min_size_bytes: i64) -> FrResult<Vec<Dupli
         .map_err(|e| FrError::Db(e.to_string()))?;
 
     use std::collections::BTreeMap;
-    let mut by_hash: BTreeMap<(String, i64), Vec<(PathBuf, f64, f64)>> = BTreeMap::new();
+    let mut by_hash: BTreeMap<HashGroupKey, Vec<FileCopyInfo>> = BTreeMap::new();
     while let Some(r) = rows.next().map_err(|e| FrError::Db(e.to_string()))? {
         let sha: String = r.get(0).unwrap();
         let size: i64 = r.get(1).unwrap();
@@ -88,7 +91,7 @@ fn is_junk_leaning(path: &Path) -> bool {
     false
 }
 
-fn rank_keeper(copies: &mut Vec<(PathBuf, f64, f64)>) -> usize {
+fn rank_keeper(copies: &mut [FileCopyInfo]) -> usize {
     copies.sort_by(|a, b| {
         let aj = is_junk_leaning(&a.0) as u8;
         let bj = is_junk_leaning(&b.0) as u8;

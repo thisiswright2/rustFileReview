@@ -135,7 +135,7 @@ mod tests {
         fs::write(&p, b"gone").unwrap();
         let pool = open_in_memory().unwrap();
         scan(&pool, td.path(), &ScanOptions { gc: true, thread_count: None }).unwrap();
-        let tok = prepare_delete(&pool, &[p.clone()]).unwrap();
+        let tok = prepare_delete(&pool, std::slice::from_ref(&p)).unwrap();
         assert_eq!(tok.file_count, 1);
         let r = delete_files(&pool, &tok.token).unwrap();
         assert_eq!(r.deleted.len(), 1);

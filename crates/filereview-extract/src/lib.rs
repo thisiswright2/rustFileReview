@@ -3,6 +3,7 @@ use serde_json::Value;
 use std::path::Path;
 
 pub mod generic;
+pub mod images;
 pub mod text;
 
 pub trait Extractor {
@@ -13,6 +14,7 @@ pub trait Extractor {
 
 fn all_extractors() -> Vec<Box<dyn Extractor>> {
     vec![
+        Box::new(images::ImageExtractor),
         Box::new(text::TextExtractor),
         Box::new(generic::GenericExtractor),
     ]

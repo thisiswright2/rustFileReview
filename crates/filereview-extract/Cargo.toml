@@ -12,6 +12,8 @@ serde_json.workspace = true
 tracing.workspace = true
 infer = "0.16"
 base64 = "0.22"
+image = "0.25"
+kamadak-exif = "0.5"
 
 [dev-dependencies]
 tempfile.workspace = true

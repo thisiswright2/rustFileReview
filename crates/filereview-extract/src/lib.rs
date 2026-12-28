@@ -2,6 +2,7 @@ use anyhow::Result;
 use serde_json::Value;
 use std::path::Path;
 
+pub mod audio;
 pub mod generic;
 pub mod images;
 pub mod text;
@@ -15,6 +16,7 @@ pub trait Extractor {
 fn all_extractors() -> Vec<Box<dyn Extractor>> {
     vec![
         Box::new(images::ImageExtractor),
+        Box::new(audio::AudioExtractor),
         Box::new(text::TextExtractor),
         Box::new(generic::GenericExtractor),
     ]

@@ -58,6 +58,18 @@ struct FindSimilarNamesArgs {
     root: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct DescribeFileArgs {
+    path: String,
+    depth: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AnnotateFileArgs {
+    path: String,
+    description: String,
+}
+
 // ── Helper: convert an anyhow/core error into rmcp::ErrorData ───────────────
 
 fn internal<E: std::fmt::Display>(e: E) -> rmcp::ErrorData {
@@ -166,6 +178,32 @@ impl ServerHandler for FileReviewServer {
                 "stats",
                 "Return high-level DB statistics: total files, bytes indexed, files hashed.",
                 no_args.clone(),
+            ),
+            Tool::new(
+                "describe_file",
+                "Extract format-specific metadata from a file. depth='peek' (default) runs the \
+                 extractor and caches the result. depth='ai' also returns a content snippet \
+                 (up to 32KB) for an LLM to summarize.",
+                obj_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "path":  {"type": "string"},
+                        "depth": {"type": "string"}
+                    },
+                    "required": ["path"]
+                })),
+            ),
+            Tool::new(
+                "annotate_file",
+                "Store a free-text description of a file in its database row (ai_description column).",
+                obj_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "path":        {"type": "string"},
+                        "description": {"type": "string"}
+                    },
+                    "required": ["path", "description"]
+                })),
             ),
         ];
 
@@ -375,6 +413,38 @@ impl ServerHandler for FileReviewServer {
                 .map_err(internal)?
                 .map_err(internal)?;
                 ok_json(stats)
+            }
+
+            // ── describe_file ────────────────────────────────────────────
+            "describe_file" => {
+                let args = parse_args!(DescribeFileArgs);
+                let pool = self.pool.clone();
+                let path = PathBuf::from(args.path);
+                let depth = match args.depth.as_deref() {
+                    Some("ai") => filereview_core::describe::DescribeDepth::Ai { cap_bytes: 32 * 1024 },
+                    _ => filereview_core::describe::DescribeDepth::Peek,
+                };
+                let result = tokio::task::spawn_blocking(move || {
+                    filereview_core::describe::describe_file(&pool, &path, depth)
+                })
+                .await
+                .map_err(internal)?
+                .map_err(internal)?;
+                ok_json(result)
+            }
+
+            // ── annotate_file ────────────────────────────────────────────
+            "annotate_file" => {
+                let args = parse_args!(AnnotateFileArgs);
+                let pool = self.pool.clone();
+                let path = PathBuf::from(args.path);
+                tokio::task::spawn_blocking(move || {
+                    filereview_core::describe::annotate_file(&pool, &path, &args.description)
+                })
+                .await
+                .map_err(internal)?
+                .map_err(internal)?;
+                ok_json(serde_json::json!({"ok": true}))
             }
 
             // ── unknown ──────────────────────────────────────────────────

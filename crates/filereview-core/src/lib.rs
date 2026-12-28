@@ -9,5 +9,6 @@ pub mod paths;
 pub mod roots;
 pub mod safety;
 pub mod scan;
+pub mod similar_names;
 
 pub use error::{FrError, FrResult};

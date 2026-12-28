@@ -29,3 +29,26 @@ pub struct FileRow {
     pub ai_description: Option<String>,
     pub last_scanned: f64,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Verdict {
+    Keep,
+    Delete,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CopyVerdict {
+    pub path: PathBuf,
+    pub modified: f64,
+    pub created: f64,
+    pub verdict: Verdict,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuplicateGroup {
+    pub sha256: String,
+    pub size_bytes: i64,
+    pub copy_count: usize,
+    pub copies: Vec<CopyVerdict>,
+}

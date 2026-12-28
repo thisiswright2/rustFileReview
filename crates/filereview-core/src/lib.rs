@@ -1,6 +1,7 @@
 //! Core library for RustFileReview.
 
 pub mod db;
+pub mod duplicates;
 pub mod error;
 pub mod hash;
 pub mod model;

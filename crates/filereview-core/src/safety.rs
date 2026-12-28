@@ -11,11 +11,7 @@ pub struct ExcludeSet {
 pub fn default_excludes(home: &Path) -> ExcludeSet {
     let prefixes_system: &[&str] = &[
         "/System", "/Library", "/Applications", "/private",
-        "/usr", "/bin", "/sbin", "/opt", "/cores", "/dev", "/tmp",
-        // Specific /var subdirs that are system-owned (not /var/folders which
-        // is the macOS per-user temp directory).
-        "/var/db", "/var/root", "/var/run", "/var/vm",
-        "/var/log", "/var/spool",
+        "/usr", "/bin", "/sbin", "/opt", "/cores", "/dev", "/tmp", "/var",
     ];
     let mut prefixes: Vec<PathBuf> = prefixes_system.iter().map(PathBuf::from).collect();
     prefixes.push(home.join("Library"));

@@ -6,6 +6,7 @@ pub mod audio;
 pub mod generic;
 pub mod images;
 pub mod text;
+pub mod video;
 
 pub trait Extractor {
     fn name(&self) -> &'static str;
@@ -17,6 +18,7 @@ fn all_extractors() -> Vec<Box<dyn Extractor>> {
     vec![
         Box::new(images::ImageExtractor),
         Box::new(audio::AudioExtractor),
+        Box::new(video::VideoExtractor),
         Box::new(text::TextExtractor),
         Box::new(generic::GenericExtractor),
     ]

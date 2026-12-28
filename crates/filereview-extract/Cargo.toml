@@ -15,6 +15,7 @@ base64 = "0.22"
 image = "0.25"
 kamadak-exif = "0.5"
 lofty = "0.21"
+mp4parse = "0.17"
 
 [dev-dependencies]
 tempfile.workspace = true

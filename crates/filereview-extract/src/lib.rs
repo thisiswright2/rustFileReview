@@ -2,6 +2,7 @@ use anyhow::Result;
 use serde_json::Value;
 use std::path::Path;
 
+pub mod archives;
 pub mod audio;
 pub mod excel;
 pub mod generic;
@@ -25,6 +26,7 @@ fn all_extractors() -> Vec<Box<dyn Extractor>> {
         Box::new(pdf::PdfExtractor),
         Box::new(excel::ExcelExtractor),
         Box::new(office::OfficeExtractor),
+        Box::new(archives::ArchiveExtractor),
         Box::new(text::TextExtractor),
         Box::new(generic::GenericExtractor),
     ]

@@ -19,6 +19,8 @@ mp4parse = "0.17"
 lopdf = "0.34"
 calamine = "0.41"
 zip = "2"
+tar = "0.4"
+flate2 = "1"
 quick-xml = "0.36"
 
 [dev-dependencies]

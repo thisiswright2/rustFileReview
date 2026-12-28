@@ -86,6 +86,16 @@ struct ListQuarantineArgs {
     active_only: Option<bool>,
 }
 
+#[derive(Deserialize)]
+struct PrepareDeleteArgs {
+    paths: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct DeleteFilesArgs {
+    confirm_token: String,
+}
+
 // ── Helper: convert an anyhow/core error into rmcp::ErrorData ───────────────
 
 fn internal<E: std::fmt::Display>(e: E) -> rmcp::ErrorData {
@@ -257,6 +267,33 @@ impl ServerHandler for FileReviewServer {
                         "active_only": {"type": "boolean"}
                     },
                     "required": []
+                })),
+            ),
+            Tool::new(
+                "prepare_delete",
+                "Two-step delete, step 1. Validates paths against hard-coded excludes and returns \
+                 a one-shot confirmation token (5-minute TTL). The response includes a 'warning' \
+                 field if any path is on a non-local volume. Use the token with delete_files to \
+                 send files to the macOS Trash.",
+                obj_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "paths": {"type": "array", "items": {"type": "string"}}
+                    },
+                    "required": ["paths"]
+                })),
+            ),
+            Tool::new(
+                "delete_files",
+                "Two-step delete, step 2. Consumes the confirm_token from prepare_delete and sends \
+                 each path to the macOS Trash via the `trash` crate (never permanent delete). Token \
+                 is one-shot; a second call with the same token errors.",
+                obj_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "confirm_token": {"type": "string"}
+                    },
+                    "required": ["confirm_token"]
                 })),
             ),
         ];
@@ -548,6 +585,36 @@ impl ServerHandler for FileReviewServer {
                 .map_err(internal)?
                 .map_err(internal)?;
                 ok_json(serde_json::to_value(&entries).map_err(internal)?)
+            }
+
+            // ── prepare_delete ───────────────────────────────────────────
+            "prepare_delete" => {
+                let args = parse_args!(PrepareDeleteArgs);
+                let pool = self.pool.clone();
+                let paths: Vec<PathBuf> = args.paths.into_iter().map(PathBuf::from).collect();
+                let r = tokio::task::spawn_blocking(move || {
+                    filereview_core::deletion::prepare_delete(&pool, &paths)
+                })
+                .await
+                .map_err(internal)?
+                .map_err(internal)?;
+                ok_json(serde_json::to_value(&r).map_err(internal)?)
+            }
+
+            // ── delete_files ─────────────────────────────────────────────
+            "delete_files" => {
+                let args = parse_args!(DeleteFilesArgs);
+                let pool = self.pool.clone();
+                let r = tokio::task::spawn_blocking(move || {
+                    filereview_core::deletion::delete_files(&pool, &args.confirm_token)
+                })
+                .await
+                .map_err(internal)?
+                .map_err(internal)?;
+                ok_json(serde_json::json!({
+                    "deleted": r.deleted.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
+                    "failed": r.failed.iter().map(|(p, e)| serde_json::json!({"path": p.to_string_lossy(), "error": e})).collect::<Vec<_>>(),
+                }))
             }
 
             // ── unknown ──────────────────────────────────────────────────

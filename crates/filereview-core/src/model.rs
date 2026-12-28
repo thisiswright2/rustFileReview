@@ -2,6 +2,18 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QuarantineEntry {
+    pub manifest_id: i64,
+    pub batch_id: String,
+    pub moved_at: f64,
+    pub original_path: std::path::PathBuf,
+    pub quarantine_path: std::path::PathBuf,
+    pub reason: Option<String>,
+    pub restored_at: Option<f64>,
+    pub deleted_at: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScanRoot {
     pub root: PathBuf,
     pub added_at: f64,

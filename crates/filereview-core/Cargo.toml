@@ -16,6 +16,10 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 r2d2 = "0.8"
 r2d2_sqlite = "0.25"
 include_dir = "0.7"
+jwalk = "0.8"
+infer = "0.16"
+num_cpus = "1"
+users = "0.11"
 
 [dev-dependencies]
 tempfile.workspace = true

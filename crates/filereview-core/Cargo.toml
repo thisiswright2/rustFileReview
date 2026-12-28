@@ -20,6 +20,7 @@ jwalk = "0.8"
 infer = "0.16"
 num_cpus = "1"
 users = "0.11"
+sha2 = "0.10"
 
 [dev-dependencies]
 tempfile.workspace = true

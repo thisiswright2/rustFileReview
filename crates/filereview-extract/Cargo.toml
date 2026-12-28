@@ -18,6 +18,8 @@ lofty = "0.21"
 mp4parse = "0.17"
 lopdf = "0.34"
 calamine = "0.41"
+zip = "2"
+quick-xml = "0.36"
 
 [dev-dependencies]
 tempfile.workspace = true

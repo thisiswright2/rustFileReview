@@ -6,6 +6,7 @@ pub mod audio;
 pub mod excel;
 pub mod generic;
 pub mod images;
+pub mod office;
 pub mod pdf;
 pub mod text;
 pub mod video;
@@ -23,6 +24,7 @@ fn all_extractors() -> Vec<Box<dyn Extractor>> {
         Box::new(video::VideoExtractor),
         Box::new(pdf::PdfExtractor),
         Box::new(excel::ExcelExtractor),
+        Box::new(office::OfficeExtractor),
         Box::new(text::TextExtractor),
         Box::new(generic::GenericExtractor),
     ]

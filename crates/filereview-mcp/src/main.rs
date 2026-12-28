@@ -70,6 +70,22 @@ struct AnnotateFileArgs {
     description: String,
 }
 
+#[derive(Deserialize)]
+struct QuarantineFilesArgs {
+    paths: Vec<String>,
+    reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RestoreFromQuarantineArgs {
+    batch_id: String,
+}
+
+#[derive(Deserialize)]
+struct ListQuarantineArgs {
+    active_only: Option<bool>,
+}
+
 // ── Helper: convert an anyhow/core error into rmcp::ErrorData ───────────────
 
 fn internal<E: std::fmt::Display>(e: E) -> rmcp::ErrorData {
@@ -203,6 +219,44 @@ impl ServerHandler for FileReviewServer {
                         "description": {"type": "string"}
                     },
                     "required": ["path", "description"]
+                })),
+            ),
+            Tool::new(
+                "quarantine_files",
+                "Move files to a per-volume quarantine folder. Reversible — use restore_from_quarantine \
+                 with the returned batch_id. Hard-coded excludes (e.g., /System, ~/Library) are enforced \
+                 as safety errors.",
+                obj_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "paths":  {"type": "array", "items": {"type": "string"}},
+                        "reason": {"type": "string"}
+                    },
+                    "required": ["paths"]
+                })),
+            ),
+            Tool::new(
+                "restore_from_quarantine",
+                "Move previously-quarantined files back to their original paths using the batch_id \
+                 from quarantine_files.",
+                obj_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "batch_id": {"type": "string"}
+                    },
+                    "required": ["batch_id"]
+                })),
+            ),
+            Tool::new(
+                "list_quarantine",
+                "List quarantined files. If active_only=true (default), excludes already-restored \
+                 or already-deleted entries.",
+                obj_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "active_only": {"type": "boolean"}
+                    },
+                    "required": []
                 })),
             ),
         ];
@@ -445,6 +499,55 @@ impl ServerHandler for FileReviewServer {
                 .map_err(internal)?
                 .map_err(internal)?;
                 ok_json(serde_json::json!({"ok": true}))
+            }
+
+            // ── quarantine_files ─────────────────────────────────────────
+            "quarantine_files" => {
+                let args = parse_args!(QuarantineFilesArgs);
+                let pool = self.pool.clone();
+                let paths: Vec<PathBuf> = args.paths.into_iter().map(PathBuf::from).collect();
+                let reason = args.reason.unwrap_or_default();
+                let r = tokio::task::spawn_blocking(move || {
+                    filereview_core::quarantine::quarantine_files(&pool, &paths, &reason)
+                })
+                .await
+                .map_err(internal)?
+                .map_err(internal)?;
+                ok_json(serde_json::json!({
+                    "batch_id": r.batch_id,
+                    "moved": r.moved.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
+                    "failed": r.failed.iter().map(|(p, e)| serde_json::json!({"path": p.to_string_lossy(), "error": e})).collect::<Vec<_>>(),
+                }))
+            }
+
+            // ── restore_from_quarantine ──────────────────────────────────
+            "restore_from_quarantine" => {
+                let args = parse_args!(RestoreFromQuarantineArgs);
+                let pool = self.pool.clone();
+                let r = tokio::task::spawn_blocking(move || {
+                    filereview_core::quarantine::restore_from_quarantine(&pool, &args.batch_id)
+                })
+                .await
+                .map_err(internal)?
+                .map_err(internal)?;
+                ok_json(serde_json::json!({
+                    "restored": r.restored.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
+                    "failed": r.failed.iter().map(|(p, e)| serde_json::json!({"path": p.to_string_lossy(), "error": e})).collect::<Vec<_>>(),
+                }))
+            }
+
+            // ── list_quarantine ──────────────────────────────────────────
+            "list_quarantine" => {
+                let args = parse_args!(ListQuarantineArgs);
+                let pool = self.pool.clone();
+                let active_only = args.active_only.unwrap_or(true);
+                let entries = tokio::task::spawn_blocking(move || {
+                    filereview_core::quarantine::list_quarantine(&pool, active_only)
+                })
+                .await
+                .map_err(internal)?
+                .map_err(internal)?;
+                ok_json(serde_json::to_value(&entries).map_err(internal)?)
             }
 
             // ── unknown ──────────────────────────────────────────────────

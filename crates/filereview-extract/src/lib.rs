@@ -3,6 +3,7 @@ use serde_json::Value;
 use std::path::Path;
 
 pub mod audio;
+pub mod excel;
 pub mod generic;
 pub mod images;
 pub mod pdf;
@@ -21,6 +22,7 @@ fn all_extractors() -> Vec<Box<dyn Extractor>> {
         Box::new(audio::AudioExtractor),
         Box::new(video::VideoExtractor),
         Box::new(pdf::PdfExtractor),
+        Box::new(excel::ExcelExtractor),
         Box::new(text::TextExtractor),
         Box::new(generic::GenericExtractor),
     ]

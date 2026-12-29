@@ -1,8 +1,10 @@
 use axum::{
     extract::{Path as AxPath, Query, State},
     http::StatusCode,
+    response::sse::{Event, KeepAlive, Sse},
     Json,
 };
+use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -127,6 +129,7 @@ pub async fn post_scan(
     Json(b): Json<ScanBody>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let pool = s.pool.clone();
+    let tx = s.tx.clone();
     let out = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
         let gc = b.gc.unwrap_or(false);
         let opts = filereview_core::scan::ScanOptions {
@@ -134,14 +137,18 @@ pub async fn post_scan(
             thread_count: None,
         };
         if let Some(root_str) = b.root {
-            let report = filereview_core::scan::scan(&pool, &PathBuf::from(root_str), &opts)?;
-            Ok(serde_json::json!({
+            let path = PathBuf::from(&root_str);
+            tx.send(serde_json::json!({"event": "scan_start", "root": root_str})).ok();
+            let report = filereview_core::scan::scan(&pool, &path, &opts)?;
+            let result = serde_json::json!({
                 "files_seen":    report.files_seen,
                 "files_added":   report.files_added,
                 "files_updated": report.files_updated,
                 "files_removed": report.files_removed,
                 "elapsed_seconds": report.elapsed_seconds,
-            }))
+            });
+            tx.send(serde_json::json!({"event": "scan_complete", "root": root_str, "report": result})).ok();
+            Ok(result)
         } else {
             // Scan all roots
             let roots = filereview_core::roots::list_scan_roots(&pool)?;
@@ -153,6 +160,8 @@ pub async fn post_scan(
                 "elapsed_seconds": 0.0_f64,
             });
             for sr in roots {
+                let root_str = sr.root.to_string_lossy().into_owned();
+                tx.send(serde_json::json!({"event": "scan_start", "root": root_str})).ok();
                 let report = filereview_core::scan::scan(&pool, &sr.root, &opts)?;
                 totals["files_seen"] = serde_json::json!(
                     totals["files_seen"].as_u64().unwrap_or(0) + report.files_seen
@@ -169,6 +178,14 @@ pub async fn post_scan(
                 totals["elapsed_seconds"] = serde_json::json!(
                     totals["elapsed_seconds"].as_f64().unwrap_or(0.0) + report.elapsed_seconds
                 );
+                let root_report = serde_json::json!({
+                    "files_seen":    report.files_seen,
+                    "files_added":   report.files_added,
+                    "files_updated": report.files_updated,
+                    "files_removed": report.files_removed,
+                    "elapsed_seconds": report.elapsed_seconds,
+                });
+                tx.send(serde_json::json!({"event": "scan_complete", "root": root_str, "report": root_report})).ok();
             }
             Ok(totals)
         }
@@ -462,6 +479,20 @@ pub async fn post_delete_confirm(
     .map_err(err)?
     .map_err(err)?;
     Ok(Json(out))
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/scan/events  — SSE stream of scan progress events
+// ---------------------------------------------------------------------------
+
+pub async fn scan_events(
+    State(s): State<AppState>,
+) -> Sse<impl futures_util::Stream<Item = Result<Event, std::convert::Infallible>>> {
+    let rx = s.tx.subscribe();
+    let stream = tokio_stream::wrappers::BroadcastStream::new(rx).filter_map(|r| async move {
+        r.ok().map(|v| Ok(Event::default().data(v.to_string())))
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
 // ---------------------------------------------------------------------------

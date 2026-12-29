@@ -19,6 +19,7 @@ const APP_CSS: &str = include_str!("../assets/app.css");
 #[derive(Clone)]
 pub struct AppState {
     pub pool: Arc<filereview_core::db::DbPool>,
+    pub tx: tokio::sync::broadcast::Sender<serde_json::Value>,
 }
 
 fn db_path() -> Result<PathBuf> {
@@ -51,8 +52,10 @@ async fn main() -> Result<()> {
     tracing::info!("opening database at {}", path.display());
     let pool = filereview_core::db::open(&path)?;
 
+    let (tx, _rx) = tokio::sync::broadcast::channel::<serde_json::Value>(64);
     let state = AppState {
         pool: Arc::new(pool),
+        tx,
     };
 
     let app = Router::new()
@@ -71,6 +74,7 @@ async fn main() -> Result<()> {
         )
         // Scan
         .route("/api/scan", post(routes::post_scan))
+        .route("/api/scan/events", get(routes::scan_events))
         // Query
         .route("/api/query", post(routes::post_query))
         // Duplicates

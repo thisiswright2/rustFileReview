@@ -419,10 +419,8 @@ impl ServerHandler for FileReviewServer {
                 let args = parse_args!(ScanArgs);
                 let pool = self.pool.clone();
                 let reports = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
-                    let opts = filereview_core::scan::ScanOptions {
-                        gc: args.gc.unwrap_or(true),
-                        thread_count: None,
-                    };
+                    // args.gc (Option<bool>) maps directly to override_gc:
+                    // Some(true/false) = explicit caller choice; None = network-aware default.
                     let roots: Vec<PathBuf> = match args.root {
                         Some(r) => vec![PathBuf::from(r)],
                         None => filereview_core::roots::list_scan_roots(&pool)?
@@ -432,6 +430,7 @@ impl ServerHandler for FileReviewServer {
                     };
                     let mut out = Vec::new();
                     for root in roots {
+                        let opts = filereview_core::scan::ScanOptions::for_root(&root, args.gc);
                         let r = filereview_core::scan::scan(&pool, &root, &opts)?;
                         out.push(serde_json::json!({
                             "root":           root,

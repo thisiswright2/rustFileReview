@@ -118,12 +118,11 @@ fn main() -> Result<()> {
             RootsOp::Remove { path } => roots::remove_scan_root(&pool, &path)?,
         },
         Cmd::Scan { path, no_gc } => {
-            let opts = scan::ScanOptions {
-                gc: !no_gc,
-                thread_count: None,
-            };
+            // --no-gc flag means Some(false); absence means None (network-aware default).
+            let explicit_gc = if no_gc { Some(false) } else { None };
             match path {
                 Some(p) => {
+                    let opts = scan::ScanOptions::for_root(&p, explicit_gc);
                     let r = scan::scan(&pool, &p, &opts)?;
                     println!(
                         "{} files seen ({} added, {} updated, {} removed) in {:.1}s",
@@ -136,6 +135,7 @@ fn main() -> Result<()> {
                 }
                 None => {
                     for root in roots::list_scan_roots(&pool)? {
+                        let opts = scan::ScanOptions::for_root(&root.root, explicit_gc);
                         let r = scan::scan(&pool, &root.root, &opts)?;
                         println!(
                             "{}: {} seen ({} added, {} updated, {} removed) in {:.1}s",

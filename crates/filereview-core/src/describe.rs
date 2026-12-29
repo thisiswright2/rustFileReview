@@ -114,6 +114,25 @@ pub fn describe_file(pool: &DbPool, path: &Path, depth: DescribeDepth) -> FrResu
     let conn = pool.0.get().map_err(|e| FrError::Db(e.to_string()))?;
     let row = get_file_by_path(&conn, path)?
         .ok_or_else(|| FrError::NotFound(format!("not in files: {}", path.display())))?;
+
+    // Skip extraction for large files on network volumes to avoid blocking on slow I/O.
+    let over_net = crate::paths::is_network_volume(path) && row.size_bytes > 100 * 1024 * 1024;
+    if over_net {
+        let v = serde_json::json!({
+            "extractor": "skipped",
+            "skipped": "size_over_network",
+            "size_bytes": row.size_bytes
+        });
+        conn.execute(
+            "UPDATE files SET metadata_json = ?1 WHERE path = ?2",
+            rusqlite::params![v.to_string(), path.to_string_lossy()]
+        ).map_err(|e| FrError::Db(e.to_string()))?;
+        return match depth {
+            DescribeDepth::Peek => Ok(v),
+            DescribeDepth::Ai { .. } => Ok(serde_json::json!({ "peek": v, "snippet": null })),
+        };
+    }
+
     let peek = if let Some(cached) = &row.metadata_json {
         serde_json::from_str(cached).unwrap_or_else(|_| serde_json::json!({}))
     } else {
@@ -223,6 +242,29 @@ mod describe_tests {
     use crate::db::open_in_memory;
     use crate::scan::{scan, ScanOptions};
     use std::fs;
+
+    /// Task 12.3: local files over 100 MB must NOT trigger the network skip gate.
+    /// We create a sparse 101 MB file, scan it, and confirm describe_file returns
+    /// real extractor output (not "skipped").
+    #[test]
+    fn size_skip_is_opt_in_for_local() {
+        let td = tempfile::tempdir().unwrap();
+        let p = td.path().join("big_local.bin");
+        // Create a sparse file — set_len extends without writing data, so this is fast.
+        {
+            let f = fs::File::create(&p).unwrap();
+            f.set_len(101 * 1024 * 1024).unwrap();
+        }
+        let pool = open_in_memory().unwrap();
+        scan(&pool, td.path(), &ScanOptions { gc: true, thread_count: None }).unwrap();
+        let v = describe_file(&pool, &p, DescribeDepth::Peek).unwrap();
+        // The file is local — the network gate must not fire.
+        assert_ne!(
+            v["skipped"].as_str(),
+            Some("size_over_network"),
+            "local 101 MB file must not be skipped by the network size gate"
+        );
+    }
 
     #[test]
     fn text_peek_caches_and_returns() {

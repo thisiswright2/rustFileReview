@@ -13,6 +13,18 @@ pub struct ScanOptions {
     pub thread_count: Option<usize>,
 }
 
+impl ScanOptions {
+    /// Build a `ScanOptions` with network-aware GC default.
+    ///
+    /// `override_gc`: `Some(true/false)` if the caller explicitly set a GC
+    /// flag; `None` to let the network check decide (GC is disabled on
+    /// network volumes to avoid accidental row removal during partial scans).
+    pub fn for_root(root: &Path, override_gc: Option<bool>) -> Self {
+        let gc = override_gc.unwrap_or_else(|| !crate::paths::is_network_volume(root));
+        Self { gc, thread_count: None }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ScanReport {
     pub files_seen: u64,
@@ -41,6 +53,10 @@ pub fn scan(pool: &DbPool, root: &Path, opts: &ScanOptions) -> FrResult<ScanRepo
     let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
     let excludes = default_excludes(&home);
     let threads = opts.thread_count.unwrap_or_else(num_cpus::get).max(1);
+    let threads = {
+        let base = threads;
+        if crate::paths::is_network_volume(root) { base.min(2) } else { base }
+    };
 
     let root_owned = root.to_path_buf();
     let walker = WalkDir::new(root)
@@ -233,6 +249,44 @@ pub fn get_file_by_path(conn: &Connection, path: &Path) -> FrResult<Option<FileR
         }))
     } else {
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod for_root_tests {
+    use super::*;
+
+    #[test]
+    fn for_root_local_default_gc_true() {
+        // A local temp-dir path is never a network volume, so GC should default to true.
+        let td = tempfile::tempdir().unwrap();
+        let opts = ScanOptions::for_root(td.path(), None);
+        assert!(opts.gc, "local path should default to gc=true");
+    }
+
+    #[test]
+    fn for_root_explicit_gc_override_wins() {
+        let td = tempfile::tempdir().unwrap();
+        // Explicit Some(false) must override regardless of path type.
+        let opts = ScanOptions::for_root(td.path(), Some(false));
+        assert!(!opts.gc, "explicit gc=false must win over local-path default");
+        // Explicit Some(true) must also win.
+        let opts2 = ScanOptions::for_root(td.path(), Some(true));
+        assert!(opts2.gc, "explicit gc=true must win");
+    }
+
+    // for_root_network_default is documented here but cannot be asserted without
+    // a real network mount — is_network_volume returns false for non-existent
+    // /Volumes/<name> paths, so the gc would be true for a fake path.
+    // This test is a no-op placeholder; the real guard fires on live mounts only.
+    #[test]
+    fn for_root_network_default_docs_only() {
+        let fake = std::path::PathBuf::from("/Volumes/FakeNetworkDrive/data");
+        let opts = ScanOptions::for_root(&fake, None);
+        // On a machine without this mount, is_network_volume returns false → gc=true.
+        // On a machine with the mount it would be false → gc=false.
+        // Either is acceptable; we just confirm the helper doesn't panic.
+        let _ = opts.gc;
     }
 }
 

@@ -8,7 +8,22 @@ type HashGroupKey = (String, i64);
 type FileCopyInfo = (PathBuf, f64, f64);
 
 pub fn find_duplicates(pool: &DbPool, min_size_bytes: i64) -> FrResult<Vec<DuplicateGroup>> {
-    hash_candidates(pool, min_size_bytes, None)?;
+    // Probe a sample of unhashed candidates: if any live on a network volume,
+    // use a 60-second per-file timeout so a slow share cannot stall the whole run.
+    let timeout = {
+        let conn = pool.0.get().map_err(|e| FrError::Db(e.to_string()))?;
+        let mut stmt = conn.prepare(
+            "SELECT path FROM files WHERE sha256 IS NULL AND size_bytes >= ?1 LIMIT 1000"
+        ).map_err(|e| FrError::Db(e.to_string()))?;
+        let mut rows = stmt.query(rusqlite::params![min_size_bytes]).map_err(|e| FrError::Db(e.to_string()))?;
+        let mut any_net = false;
+        while let Some(r) = rows.next().map_err(|e| FrError::Db(e.to_string()))? {
+            let p: String = r.get(0).unwrap();
+            if crate::paths::is_network_volume(std::path::Path::new(&p)) { any_net = true; break; }
+        }
+        if any_net { Some(std::time::Duration::from_secs(60)) } else { None }
+    };
+    hash_candidates(pool, min_size_bytes, timeout)?;
     let conn = pool.0.get().map_err(|e| FrError::Db(e.to_string()))?;
     let mut stmt = conn
         .prepare(

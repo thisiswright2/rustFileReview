@@ -131,13 +131,12 @@ pub async fn post_scan(
     let pool = s.pool.clone();
     let tx = s.tx.clone();
     let out = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
-        let gc = b.gc.unwrap_or(false);
-        let opts = filereview_core::scan::ScanOptions {
-            gc,
-            thread_count: None,
-        };
+        // b.gc (Option<bool>) maps directly to override_gc:
+        // Some(true/false) = explicit caller choice; None = network-aware default.
+        let explicit_gc = b.gc;
         if let Some(root_str) = b.root {
             let path = PathBuf::from(&root_str);
+            let opts = filereview_core::scan::ScanOptions::for_root(&path, explicit_gc);
             tx.send(serde_json::json!({"event": "scan_start", "root": root_str})).ok();
             let report = filereview_core::scan::scan(&pool, &path, &opts)?;
             let result = serde_json::json!({
@@ -150,7 +149,7 @@ pub async fn post_scan(
             tx.send(serde_json::json!({"event": "scan_complete", "root": root_str, "report": result})).ok();
             Ok(result)
         } else {
-            // Scan all roots
+            // Scan all roots — each gets its own network-aware ScanOptions.
             let roots = filereview_core::roots::list_scan_roots(&pool)?;
             let mut totals = serde_json::json!({
                 "files_seen": 0_u64,
@@ -161,6 +160,7 @@ pub async fn post_scan(
             });
             for sr in roots {
                 let root_str = sr.root.to_string_lossy().into_owned();
+                let opts = filereview_core::scan::ScanOptions::for_root(&sr.root, explicit_gc);
                 tx.send(serde_json::json!({"event": "scan_start", "root": root_str})).ok();
                 let report = filereview_core::scan::scan(&pool, &sr.root, &opts)?;
                 totals["files_seen"] = serde_json::json!(

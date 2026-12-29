@@ -31,7 +31,7 @@ pub fn prepare_delete(pool: &DbPool, paths: &[PathBuf]) -> FrResult<DeleteTokenP
     let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
     let excludes = default_excludes(&home);
     let mut normalized = Vec::with_capacity(paths.len());
-    let mut network_hit = false;
+    let mut network_hits: Vec<PathBuf> = Vec::new();
     let mut total: i64 = 0;
     let conn = pool.0.get().map_err(|e| FrError::Db(e.to_string()))?;
     for p in paths {
@@ -51,7 +51,7 @@ pub fn prepare_delete(pool: &DbPool, paths: &[PathBuf]) -> FrResult<DeleteTokenP
             return Err(FrError::NotFound(format!("not in files or quarantine: {}", n.display())));
         }
         if in_files > 0 { total += in_files; }
-        if is_network_volume(&n) { network_hit = true; }
+        if is_network_volume(&n) { network_hits.push(n.clone()); }
         normalized.push(n);
     }
     let token = uuid::Uuid::new_v4().to_string();
@@ -61,9 +61,15 @@ pub fn prepare_delete(pool: &DbPool, paths: &[PathBuf]) -> FrResult<DeleteTokenP
         rusqlite::params![token, now(), paths_json],
     ).map_err(|e| FrError::Db(e.to_string()))?;
     let sample = normalized.iter().take(5).cloned().collect();
-    let warning = if network_hit {
-        Some("paths include a network share; other users may depend on these files".into())
-    } else { None };
+    let warning = if network_hits.is_empty() {
+        None
+    } else {
+        let shares: std::collections::BTreeSet<_> = network_hits.iter()
+            .filter_map(|p| p.strip_prefix("/Volumes/").ok()
+                .and_then(|r| r.components().next().map(|c| c.as_os_str().to_string_lossy().into_owned())))
+            .collect();
+        Some(format!("paths on network share(s) {:?} — other users may depend on these files", shares))
+    };
     Ok(DeleteTokenPayload {
         token,
         file_count: normalized.len(),

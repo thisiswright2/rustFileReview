@@ -1,13 +1,26 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>FileReview</title>
     <link rel="stylesheet" href="/app.css"/>
   </head>
   <body>
-    <h1>FileReview</h1>
-    <div id="app"></div>
+    <nav id="topnav">
+      <span class="brand">FileReview</span>
+      <a href="#/dashboard">Dashboard</a>
+      <a href="#/roots">Scan Roots</a>
+      <a href="#/browse">Browse</a>
+      <a href="#/duplicates">Duplicates</a>
+      <a href="#/similar">Similar Names</a>
+      <a href="#/quarantine">Quarantine</a>
+    </nav>
+    <main id="page"></main>
+    <div id="toast-container"></div>
+    <div id="modal-overlay" class="hidden">
+      <div id="modal-box"></div>
+    </div>
     <script src="/app.js"></script>
   </body>
 </html>

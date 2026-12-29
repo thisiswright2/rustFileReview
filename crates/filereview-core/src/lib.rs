@@ -9,6 +9,7 @@ pub mod error;
 pub mod hash;
 pub mod model;
 pub mod paths;
+pub mod providers;
 pub mod quarantine;
 pub mod query;
 pub mod roots;

@@ -1,5 +1,6 @@
 //! Core library for RustFileReview.
 
+pub mod config;
 pub mod db;
 pub mod deletion;
 pub mod describe;

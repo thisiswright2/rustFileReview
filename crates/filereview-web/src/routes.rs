@@ -530,6 +530,86 @@ fn delete_result_to_value(r: filereview_core::deletion::DeleteResult) -> Value {
     })
 }
 
+// ---------------------------------------------------------------------------
+// POST /api/describe/generate  { "path": "..." }
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct GenerateBody {
+    pub path: String,
+}
+
+pub async fn describe_generate(
+    State(s): State<AppState>,
+    Json(b): Json<GenerateBody>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let pool = s.pool.clone();
+    let out = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
+        let r = filereview_core::describe::generate_description(
+            &pool,
+            std::path::Path::new(&b.path),
+        )?;
+        Ok(serde_json::to_value(r)?)
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)?;
+    Ok(Json(out))
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/describe/many  { "where_sql": "...", "limit"?: N }
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct DescribeManyBody {
+    pub where_sql: String,
+    pub limit: Option<usize>,
+}
+
+pub async fn describe_many(
+    State(s): State<AppState>,
+    Json(b): Json<DescribeManyBody>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let pool = s.pool.clone();
+    let out = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
+        let rs = filereview_core::describe::describe_many(
+            &pool,
+            &b.where_sql,
+            b.limit.unwrap_or(20),
+        )?;
+        Ok(serde_json::to_value(rs)?)
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)?;
+    Ok(Json(out))
+}
+
+// ---------------------------------------------------------------------------
+// GET  /api/config
+// POST /api/config  { full AiConfig JSON }
+// ---------------------------------------------------------------------------
+
+pub async fn config_get(
+    State(_s): State<AppState>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let cfg = filereview_core::config::load_or_create().map_err(err)?;
+    Ok(Json(serde_json::to_value(cfg).map_err(err)?))
+}
+
+pub async fn config_set(
+    State(_s): State<AppState>,
+    Json(b): Json<Value>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let cfg: filereview_core::config::AiConfig =
+        serde_json::from_value(b).map_err(err)?;
+    filereview_core::config::save(&cfg).map_err(err)?;
+    Ok(Json(serde_json::to_value(cfg).map_err(err)?))
+}
+
+// ---------------------------------------------------------------------------
+
 fn file_row_to_value(row: filereview_core::model::FileRow) -> Value {
     serde_json::json!({
         "path":           row.path.to_string_lossy().into_owned(),

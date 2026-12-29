@@ -67,6 +67,18 @@ enum Cmd {
         #[arg(long)]
         ai: bool,
     },
+    GenerateDescription {
+        path: PathBuf,
+    },
+    DescribeMany {
+        r#where: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
+    Config {
+        #[command(subcommand)]
+        op: ConfigOp,
+    },
 }
 
 #[derive(Subcommand)]
@@ -74,6 +86,13 @@ enum RootsOp {
     List,
     Add { path: PathBuf },
     Remove { path: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum ConfigOp {
+    Show,
+    SetProvider { name: String },
+    SetModel { model: String },
 }
 
 fn main() -> Result<()> {
@@ -217,6 +236,29 @@ fn main() -> Result<()> {
             };
             let v = describe::describe_file(&pool, &path, depth)?;
             println!("{}", serde_json::to_string_pretty(&v)?);
+        }
+        Cmd::GenerateDescription { path } => {
+            let r = describe::generate_description(&pool, &path)?;
+            println!("{}", serde_json::to_string_pretty(&r)?);
+        }
+        Cmd::DescribeMany { r#where, limit } => {
+            let rs = describe::describe_many(&pool, &r#where, limit)?;
+            println!("{}", serde_json::to_string_pretty(&rs)?);
+        }
+        Cmd::Config { op } => {
+            use filereview_core::config::*;
+            let mut cfg = load_or_create()?;
+            match op {
+                ConfigOp::Show => println!("{}", serde_json::to_string_pretty(&cfg)?),
+                ConfigOp::SetProvider { name } => {
+                    cfg.provider = name;
+                    save(&cfg)?;
+                }
+                ConfigOp::SetModel { model } => {
+                    cfg.ollama.model = model;
+                    save(&cfg)?;
+                }
+            }
         }
     }
     Ok(())

@@ -96,6 +96,17 @@ struct DeleteFilesArgs {
     confirm_token: String,
 }
 
+#[derive(Deserialize)]
+struct GenerateDescriptionArgs {
+    path: String,
+}
+
+#[derive(Deserialize)]
+struct DescribeManyArgs {
+    where_sql: String,
+    limit: Option<usize>,
+}
+
 // ── Helper: convert an anyhow/core error into rmcp::ErrorData ───────────────
 
 fn internal<E: std::fmt::Display>(e: E) -> rmcp::ErrorData {
@@ -294,6 +305,30 @@ impl ServerHandler for FileReviewServer {
                         "confirm_token": {"type": "string"}
                     },
                     "required": ["confirm_token"]
+                })),
+            ),
+            Tool::new(
+                "generate_description",
+                "Generate an AI description using the configured provider (default: local Ollama). \
+                 Stores result in ai_description. Zero Claude tokens.",
+                obj_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string"}
+                    },
+                    "required": ["path"]
+                })),
+            ),
+            Tool::new(
+                "describe_many",
+                "Bulk-describe files matching a WHERE clause using the configured provider.",
+                obj_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "where_sql": {"type": "string"},
+                        "limit":     {"type": "integer"}
+                    },
+                    "required": ["where_sql"]
                 })),
             ),
         ];
@@ -615,6 +650,39 @@ impl ServerHandler for FileReviewServer {
                     "deleted": r.deleted.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
                     "failed": r.failed.iter().map(|(p, e)| serde_json::json!({"path": p.to_string_lossy(), "error": e})).collect::<Vec<_>>(),
                 }))
+            }
+
+            // ── generate_description ─────────────────────────────────────
+            "generate_description" => {
+                let args = parse_args!(GenerateDescriptionArgs);
+                let pool = self.pool.clone();
+                let path = PathBuf::from(args.path);
+                let result = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
+                    let r = filereview_core::describe::generate_description(&pool, &path)?;
+                    Ok(serde_json::to_value(r)?)
+                })
+                .await
+                .map_err(internal)?
+                .map_err(internal)?;
+                ok_json(result)
+            }
+
+            // ── describe_many ────────────────────────────────────────────
+            "describe_many" => {
+                let args = parse_args!(DescribeManyArgs);
+                let pool = self.pool.clone();
+                let result = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
+                    let rs = filereview_core::describe::describe_many(
+                        &pool,
+                        &args.where_sql,
+                        args.limit.unwrap_or(20),
+                    )?;
+                    Ok(serde_json::to_value(rs)?)
+                })
+                .await
+                .map_err(internal)?
+                .map_err(internal)?;
+                ok_json(result)
             }
 
             // ── unknown ──────────────────────────────────────────────────

@@ -85,6 +85,14 @@ async fn main() -> Result<()> {
         .route("/api/files/{id}", get(routes::get_file))
         // Annotate
         .route("/api/annotate", post(routes::post_annotate))
+        // AI describe
+        .route("/api/describe/generate", post(routes::describe_generate))
+        .route("/api/describe/many", post(routes::describe_many))
+        // Config
+        .route(
+            "/api/config",
+            get(routes::config_get).post(routes::config_set),
+        )
         // Quarantine
         .route(
             "/api/quarantine",

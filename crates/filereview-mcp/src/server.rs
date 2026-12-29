@@ -523,20 +523,7 @@ impl ServerHandler for FileReviewServer {
             "stats" => {
                 let pool = self.pool.clone();
                 let stats = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
-                    let conn = pool.0.get()?;
-                    let files: i64 =
-                        conn.query_row("SELECT count(*) FROM files", [], |r| r.get(0))?;
-                    let bytes: i64 = conn.query_row(
-                        "SELECT COALESCE(sum(size_bytes),0) FROM files",
-                        [],
-                        |r| r.get(0),
-                    )?;
-                    let hashed: i64 = conn.query_row(
-                        "SELECT count(*) FROM files WHERE sha256 IS NOT NULL",
-                        [],
-                        |r| r.get(0),
-                    )?;
-                    Ok(serde_json::json!({"files": files, "bytes": bytes, "hashed": hashed}))
+                    Ok(filereview_core::compute_stats(&pool)?)
                 })
                 .await
                 .map_err(internal)?

@@ -28,19 +28,7 @@ pub async fn get_stats(
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let pool = s.pool.clone();
     let out = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
-        let conn = pool.0.get()?;
-        let files: i64 = conn.query_row("SELECT count(*) FROM files", [], |r| r.get(0))?;
-        let bytes: i64 = conn.query_row(
-            "SELECT COALESCE(sum(size_bytes), 0) FROM files",
-            [],
-            |r| r.get(0),
-        )?;
-        let hashed: i64 = conn.query_row(
-            "SELECT count(*) FROM files WHERE sha256 IS NOT NULL",
-            [],
-            |r| r.get(0),
-        )?;
-        Ok(serde_json::json!({ "files": files, "bytes": bytes, "hashed": hashed }))
+        Ok(filereview_core::compute_stats(&pool)?)
     })
     .await
     .map_err(err)?
@@ -241,7 +229,7 @@ pub async fn post_duplicates(
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let pool = s.pool.clone();
     let out = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
-        let min = b.min_size_bytes.unwrap_or(1);
+        let min = b.min_size_bytes.unwrap_or(0);
         let groups = filereview_core::duplicates::find_duplicates(&pool, min)?;
         Ok(serde_json::to_value(groups)?)
     })
@@ -398,7 +386,7 @@ pub async fn list_quarantine(
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let pool = s.pool.clone();
     let out = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
-        let active_only = q.active_only.unwrap_or(false);
+        let active_only = q.active_only.unwrap_or(true);
         let entries = filereview_core::quarantine::list_quarantine(&pool, active_only)?;
         Ok(serde_json::to_value(entries)?)
     })

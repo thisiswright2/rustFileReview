@@ -210,23 +210,9 @@ fn main() -> Result<()> {
             }
         }
         Cmd::Stats => {
-            let conn = pool
-                .0
-                .get()
-                .map_err(|e| anyhow::anyhow!("pool: {e}"))?;
-            let files: i64 =
-                conn.query_row("SELECT count(*) FROM files", [], |r| r.get(0))?;
-            let bytes: i64 = conn.query_row(
-                "SELECT COALESCE(sum(size_bytes),0) FROM files",
-                [],
-                |r| r.get(0),
-            )?;
-            let hashed: i64 = conn.query_row(
-                "SELECT count(*) FROM files WHERE sha256 IS NOT NULL",
-                [],
-                |r| r.get(0),
-            )?;
-            println!("files: {}  bytes: {}  hashed: {}", files, bytes, hashed);
+            let v = filereview_core::compute_stats(&pool)
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("{}", serde_json::to_string_pretty(&v)?);
         }
         Cmd::Describe { path, ai } => {
             let depth = if ai {

@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "filereview-web"
+name = "filereview"
 path = "src/main.rs"
 
 [lib]

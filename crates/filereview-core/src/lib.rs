@@ -16,5 +16,7 @@ pub mod roots;
 pub mod safety;
 pub mod scan;
 pub mod similar_names;
+pub mod stats;
 
 pub use error::{FrError, FrResult};
+pub use stats::compute_stats;

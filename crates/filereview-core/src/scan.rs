@@ -98,7 +98,7 @@ pub fn scan(pool: &DbPool, root: &Path, opts: &ScanOptions) -> FrResult<ScanRepo
     let mut updated: u64 = 0;
 
     let conn = pool.0.get().map_err(|e| FrError::Db(e.to_string()))?;
-    conn.execute("BEGIN", []).ok();
+    conn.execute("BEGIN", []).map_err(|e| FrError::Db(e.to_string()))?;
 
     for entry in walker.into_iter().flatten() {
         if !entry.file_type().is_file() {
@@ -181,7 +181,7 @@ pub fn scan(pool: &DbPool, root: &Path, opts: &ScanOptions) -> FrResult<ScanRepo
         removed = changes as u64;
     }
 
-    conn.execute("COMMIT", []).ok();
+    conn.execute("COMMIT", []).map_err(|e| FrError::Db(e.to_string()))?;
 
     Ok(ScanReport {
         files_seen: seen,

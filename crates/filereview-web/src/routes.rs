@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
 
-use crate::AppState;
+use crate::app::AppState;
 
 // ---------------------------------------------------------------------------
 // Shared error helper
